@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Bing app cumulative revenue plan</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      margin: 0;
+      padding: 24px;
+      background: #f5f5f5;
+      color: #222;
+    }
+    h1 {
+      font-size: 20px;
+      margin-bottom: 8px;
+    }
+    p {
+      margin: 4px 0 12px 0;
+      font-size: 14px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+    label {
+      font-weight: 500;
+      margin-right: 6px;
+    }
+    input[type="date"],
+    input[type="number"] {
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      font-size: 14px;
+    }
+    .stat {
+      font-size: 14px;
+    }
+    .stat strong {
+      font-weight: 600;
+    }
+    canvas {
+      max-height: 420px;
+    }
+    button {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      background: #2563eb;
+      color: #fff;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Bing app cumulative revenue plan</h1>
+    <p>
+      Planned cumulative revenue from 2025-07-01 to 2026-06-30, targeting a total of
+      <strong>24.6M USD</strong> with a linear ramp.
+    </p>
+    <p class="stat">
+      Daily revenue target: <strong id="daily-target"></strong> USD
+    </p>
+
+    <!-- Date picker for any date in the plan -->
+    <div class="controls">
+      <div>
+        <label for="date-input">Select date:</label>
+        <input id="date-input" type="date" />
+      </div>
+      <div class="stat" id="date-stat">
+        Expected cumulative on selected date:
+        <strong id="cumulative-on-date">Select a date</strong>
+      </div>
+    </div>
+
+    <!-- Today gap vs plan -->
+    <div class="controls">
+      <div>
+        <label for="current-revenue-input">Current cumulative revenue (USD):</label>
+        <input
+          id="current-revenue-input"
+          type="number"
+          step="1000"
+          placeholder="e.g. 5000000"
+        />
+        <button id="gap-button">Compute gap</button>
+      </div>
+      <div class="stat" id="today-stat">
+        Today in plan:
+        <strong id="today-label"></strong><br />
+        Planned cumulative today:
+        <strong id="planned-today"></strong><br />
+        Gap vs plan:
+        <strong id="gap-vs-plan"></strong>
+      </div>
+    </div>
+
+    <canvas id="revenueChart"></canvas>
+  </div>
+
+  <!-- Chart.js from CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    // Configuration
+    const totalRevenue = 24600000; // 24.6M
+    const totalDays = 365;
+    const dailyTarget = totalRevenue / totalDays; // ~67397.26
+
+    // Date range: 2025-07-01 to 2026-06-30
+    const startDate = new Date(2025, 6, 1);  // months are 0-based (6 = July)
+    const endDate = new Date(2026, 5, 30);   // 5 = June
+
+    // Populate daily target display
+    document.getElementById("daily-target").textContent = dailyTarget.toFixed(2);
+
+    // Build labels and cumulative values
+    const labels = [];
+    const cumulative = [];
+
+    for (let i = 0; i < totalDays; i++) {
+      const d = new Date(startDate);
+      d.setDate(startDate.getDate() + i);
+
+      const iso = d.toISOString().slice(0, 10); // yyyy-mm-dd
+      labels.push(iso);
+
+      const cumValue = dailyTarget * (i + 1);
+      cumulative.push(cumValue);
+    }
+
+    // Format currency helper
+    function formatCurrency(value) {
+      return value.toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 0
+      });
+    }
+
+    // Date input for arbitrary date
+    const dateInput = document.getElementById("date-input");
+    const cumulativeOnDateEl = document.getElementById("cumulative-on-date");
+
+    // Configure date input bounds
+    dateInput.min = labels[0];
+    dateInput.max = labels[labels.length - 1];
+
+    function updateCumulativeForDate(dateStr) {
+      const index = labels.indexOf(dateStr);
+      if (index === -1) {
+        cumulativeOnDateEl.textContent = "Out of range";
+        return;
+      }
+      const value = cumulative[index];
+      cumulativeOnDateEl.textContent = formatCurrency(value);
+    }
+
+    dateInput.addEventListener("change", (e) => {
+      if (!e.target.value) return;
+      updateCumulativeForDate(e.target.value);
+    });
+
+    // Default selected date: start date
+    dateInput.value = labels[0];
+    updateCumulativeForDate(labels[0]);
+
+    // Today gap vs plan elements
+    const currentRevenueInput = document.getElementById("current-revenue-input");
+    const gapButton = document.getElementById("gap-button");
+    const todayLabelEl = document.getElementById("today-label");
+    const plannedTodayEl = document.getElementById("planned-today");
+    const gapVsPlanEl = document.getElementById("gap-vs-plan");
+
+    function updateTodayInfo() {
+      const todayISO = new Date().toISOString().slice(0, 10);
+      const index = labels.indexOf(todayISO);
+
+      if (index === -1) {
+        todayLabelEl.textContent = "outside plan window";
+        plannedTodayEl.textContent = "-";
+        gapVsPlanEl.textContent = "plan not active for today";
+        currentRevenueInput.disabled = true;
+        gapButton.disabled = true;
+        return;
+      }
+
+      todayLabelEl.textContent = todayISO;
+      plannedTodayEl.textContent = formatCurrency(cumulative[index]);
+      gapVsPlanEl.textContent = "enter current revenue to see gap";
+      currentRevenueInput.disabled = false;
+      gapButton.disabled = false;
+    }
+
+    function computeGapVsPlan() {
+      const todayISO = new Date().toISOString().slice(0, 10);
+      const index = labels.indexOf(todayISO);
+
+      if (index === -1) {
+        gapVsPlanEl.textContent = "today is outside plan window";
+        return;
+      }
+
+      const plan = cumulative[index];
+      const inputVal = parseFloat(currentRevenueInput.value);
+
+      if (isNaN(inputVal)) {
+        gapVsPlanEl.textContent = "enter a valid number";
+        return;
+      }
+
+      const diff = inputVal - plan;
+      const absDiff = Math.abs(diff);
+      const pct = (absDiff / plan) * 100;
+
+      if (diff > 0) {
+        gapVsPlanEl.textContent =
+          formatCurrency(absDiff) + " ahead of plan (" + pct.toFixed(1) + "%)";
+      } else if (diff < 0) {
+        gapVsPlanEl.textContent =
+          formatCurrency(absDiff) + " behind plan (" + pct.toFixed(1) + "%)";
+      } else {
+        gapVsPlanEl.textContent = "exactly on plan";
+      }
+    }
+
+    // Hook up button and Enter key
+    gapButton.addEventListener("click", computeGapVsPlan);
+    currentRevenueInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        computeGapVsPlan();
+      }
+    });
+
+    // Initialize today info
+    updateTodayInfo();
+
+    // Create the chart
+    const ctx = document.getElementById("revenueChart").getContext("2d");
+
+    const chart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: "Planned cumulative revenue",
+            data: cumulative,
+            fill: false,
+            tension: 0.15,
+            borderWidth: 2,
+            pointRadius: 0
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        interaction: {
+          mode: "index",
+          intersect: false
+        },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              label: function(context) {
+                const value = context.parsed.y;
+                return " " + formatCurrency(value);
+              }
+            }
+          },
+          legend: {
+            display: true
+          }
+        },
+        scales: {
+          x: {
+            title: {
+              display: true,
+              text: "Date"
+            },
+            ticks: {
+              maxTicksLimit: 12
+            }
+          },
+          y: {
+            title: {
+              display: true,
+              text: "Cumulative revenue (USD)"
+            },
+            ticks: {
+              callback: function(value) {
+                return value >= 1000000
+                  ? (value / 1000000) + "M"
+                  : value >= 1000
+                  ? (value / 1000) + "k"
+                  : value;
+              }
+            }
+          }
+        }
+      }
+    });
+  </script>
+</body>
+</html>
